@@ -1,0 +1,48 @@
+# Paper trading for futures-bot: shortly after each 4-hour candle closes, replay the Donchian
+# strategy on Bybit's public candles and message the owner on Telegram when a pretend position
+# opens or closes. No orders are sent and no exchange key is used.
+# Off until the repo variable FUTURES_PAPER_ENABLED is "true".
+name: futures-paper
+on:
+  schedule:
+    - cron: "7 0,4,8,12,16,20 * * *"
+  workflow_dispatch:
+concurrency:
+  group: futures-paper
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  tick:
+    if: vars.FUTURES_PAPER_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: futures-bot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: futures-bot/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      # which events were already sent; holds no secrets. If it is ever lost, the pinned --start
+      # keeps the same account and the next run re-records events without re-sending them.
+      - uses: actions/cache/restore@v4
+        with:
+          path: futures-bot/data
+          key: futures-paper-${{ github.run_id }}
+          restore-keys: futures-paper-
+      # --start pins the account opened on 2026-12-02 22:40 UTC
+      - run: npm run -s paper -- --strategy donchian --start 1796251202538
+        env:
+          SHOP_TG_TOKEN: ${{ secrets.SHOP_TG_TOKEN }}
+          TG_OWNER_ID: ${{ secrets.TG_OWNER_ID }}
+          BYBIT_BASE: ${{ vars.BYBIT_BASE }}
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: futures-bot/data
+          key: futures-paper-${{ github.run_id }}-${{ github.run_attempt }}
