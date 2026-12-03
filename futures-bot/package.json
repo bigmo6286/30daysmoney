@@ -1,0 +1,25 @@
+{
+  "name": "futures-bot",
+  "version": "0.1.0",
+  "description": "Bybit USDT-perpetual trading bot: fetch history, backtest strategies with fees and funding, paper trade",
+  "type": "module",
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "backtest": "node --import tsx src/cli.ts backtest",
+    "paper": "node --import tsx src/cli.ts paper",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
