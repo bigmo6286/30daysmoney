@@ -1,6 +1,7 @@
 import { DEFAULTS, combine, run, stats, type Result, type Stats } from "./backtest.js";
 import { intervalMs } from "./bybit.js";
 import { history } from "./data.js";
+import { notify } from "./notify.js";
 import { paper } from "./paper.js";
 import { strategies } from "./strategies.js";
 
@@ -81,6 +82,12 @@ async function main(): Promise<void> {
   const [cmd, ...rest] = process.argv.slice(2);
   const f = flags(rest);
   if (cmd === "backtest") return backtest(f);
+  if (cmd === "alert-test") {
+    const sent = await notify("futures-bot: Telegram alerts are working.");
+    console.log(sent ? "Sent a test message to Telegram." : "Not sent: SHOP_TG_TOKEN and TG_OWNER_ID are not set (copy .env.example to .env and fill it in).");
+    if (!sent) process.exitCode = 1;
+    return;
+  }
   if (cmd === "paper") {
     if (!f.strategy) throw new Error("pick one: --strategy donchian | ema-trend | momentum | mean-revert");
     return paper({

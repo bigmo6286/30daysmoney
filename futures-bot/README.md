@@ -19,7 +19,15 @@ npm test
 
 With `SHOP_TG_TOKEN` and `TG_OWNER_ID` set (the same Telegram bot the shop uses), `paper` messages the owner whenever a pretend position opens or closes. The first run after a start or a lost state only records what exists, so old trades are never re-sent.
 
-`.github/workflows/futures-paper.yml` runs it a few minutes after each 4-hour candle closes, once the repo variable `FUTURES_PAPER_ENABLED` is `true`. `--start` pins the account's start time there, so the cloud account is the same one as the local one. If Bybit refuses GitHub's servers, set the repo variable `BYBIT_BASE` to another Bybit API host.
+To get them, copy `.env.example` to `.env`, fill in the two values, and check with `npm run alert-test`.
+
+Bybit refuses requests from GitHub's servers (HTTP 403 on both of its API hosts), so the check runs on a Windows PC instead of in Actions:
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\install-task.ps1
+```
+
+That registers a scheduled task, "futures-bot paper", which runs a check every hour with no window and appends the output to `data/paper-task.log`. A check that finds no newly closed candle changes nothing, and missed checks are caught up when the PC is next on. `-Remove` deletes the task.
 
 ## How the backtest works
 

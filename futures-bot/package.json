@@ -10,7 +10,8 @@
   },
   "scripts": {
     "backtest": "node --import tsx src/cli.ts backtest",
-    "paper": "node --import tsx src/cli.ts paper",
+    "paper": "node --env-file-if-exists=.env --import tsx src/cli.ts paper",
+    "alert-test": "node --env-file-if-exists=.env --import tsx src/cli.ts alert-test",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
