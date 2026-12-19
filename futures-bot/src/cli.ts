@@ -1,8 +1,11 @@
 import { DEFAULTS, combine, run, stats, type Result, type Stats } from "./backtest.js";
-import { intervalMs } from "./bybit.js";
+import { intervalMs, klines } from "./bybit.js";
 import { history } from "./data.js";
+import { notify } from "./notify.js";
 import { paper } from "./paper.js";
 import { strategies } from "./strategies.js";
+import { bybitExchange } from "./exchange.js";
+import { orderTest, trade } from "./trade.js";
 
 function flags(argv: string[]): Record<string, string> {
   const out: Record<string, string> = {};
@@ -70,6 +73,14 @@ async function backtest(f: Record<string, string>): Promise<void> {
   }
 }
 
+/** An optional positive number from a flag or setting; a typo must not silently mean "no cap". */
+function positive(v: string | undefined, name: string): number | undefined {
+  if (v === undefined || v.trim() === "") return undefined;
+  const n = Number(v);
+  if (!(n > 0)) throw new Error(`${name} must be a positive number (got "${v}")`);
+  return n;
+}
+
 /** --start as milliseconds since epoch or an ISO date. */
 function startTime(v: string): number {
   const t = /^\d+$/.test(v) ? Number(v) : Date.parse(v);
@@ -81,6 +92,33 @@ async function main(): Promise<void> {
   const [cmd, ...rest] = process.argv.slice(2);
   const f = flags(rest);
   if (cmd === "backtest") return backtest(f);
+  if (cmd === "alert-test") {
+    const sent = await notify("futures-bot: Telegram alerts are working.");
+    console.log(sent ? "Sent a test message to Telegram." : "Not sent: SHOP_TG_TOKEN and TG_OWNER_ID are not set (copy .env.example to .env and fill it in).");
+    if (!sent) process.exitCode = 1;
+    return;
+  }
+  if (cmd === "order-test") {
+    const ex = bybitExchange();
+    const symbol = f.symbol ?? "SOLUSDT";
+    const bars = await klines(symbol, "1", Date.now() - 600_000, Date.now(), fetch, ex.marketBase);
+    const last = bars[bars.length - 1];
+    if (!last) throw new Error(`no recent price for ${symbol} on Bybit ${ex.env}`);
+    const lines = await orderTest(ex, symbol, last.c);
+    console.log(lines.join("\n"));
+    if (!lines[lines.length - 1]!.startsWith("PASSED")) process.exitCode = 1;
+    return;
+  }
+  if (cmd === "trade") {
+    return trade({
+      strategy: f.strategy ?? "donchian",
+      symbols: (f.symbols ?? "BTCUSDT,ETHUSDT,SOLUSDT").split(","),
+      interval: f.interval ?? "240",
+      risk: Number(f.risk ?? DEFAULTS.risk),
+      maxLev: Number(f.lev ?? DEFAULTS.maxLev),
+      equityCap: positive(f.equity ?? process.env.TRADE_EQUITY, "equity"),
+    }, bybitExchange(), f.send === "true");
+  }
   if (cmd === "paper") {
     if (!f.strategy) throw new Error("pick one: --strategy donchian | ema-trend | momentum | mean-revert");
     return paper({
@@ -93,7 +131,7 @@ async function main(): Promise<void> {
       startedAt: f.start ? startTime(f.start) : undefined,
     }, { reset: f.reset === "true", watch: f.watch === "true" });
   }
-  console.log("usage: npm run backtest -- [--symbols A,B] [--interval 240] [--days 1095] [--risk 0.01] [--lev 3] [--refresh]\n       npm run paper -- --strategy NAME [--watch] [--reset] [--start TIME]");
+  console.log("usage: npm run backtest -- [--symbols A,B] [--interval 240] [--days 1095] [--risk 0.01] [--lev 3] [--refresh]\n       npm run paper -- --strategy NAME [--watch] [--reset] [--start TIME]\n       npm run trade -- [--strategy NAME] [--equity 10000] [--send]   (Bybit testnet/demo only; without --send it is a dry run)");
 }
 
 main().catch((e) => {
