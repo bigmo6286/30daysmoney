@@ -1,6 +1,6 @@
 import type { Bar, Funding } from "./types.js";
 
-// Public market data only: no API key, nothing here can place an order.
+// Public market data only: no API key, nothing in this file can place an order.
 
 const BASE = process.env.BYBIT_BASE || "https://api.bybit.com";
 
@@ -16,13 +16,13 @@ export function intervalMs(interval: string): number {
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-async function get<T>(path: string, params: Record<string, string | number>, f: Fetch): Promise<T> {
+async function get<T>(path: string, params: Record<string, string | number>, f: Fetch, base = BASE): Promise<T> {
   const qs = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
   let last: unknown;
   for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt) await sleep(500 * 2 ** attempt);
     try {
-      const res = await f(`${BASE}${path}?${qs}`);
+      const res = await f(`${base}${path}?${qs}`);
       if (!res.ok) throw new Error(`Bybit ${path}: HTTP ${res.status}`);
       const body = (await res.json()) as { retCode: number; retMsg: string; result: T };
       if (body.retCode !== 0) throw new Error(`Bybit ${path}: ${body.retMsg} (${body.retCode})`);
@@ -35,13 +35,13 @@ async function get<T>(path: string, params: Record<string, string | number>, f: 
 }
 
 /** Closed candles for a USDT perpetual between startMs and endMs, oldest first. */
-export async function klines(symbol: string, interval: string, startMs: number, endMs: number, f: Fetch = fetch): Promise<Bar[]> {
+export async function klines(symbol: string, interval: string, startMs: number, endMs: number, f: Fetch = fetch, base?: string): Promise<Bar[]> {
   const step = intervalMs(interval);
   const byTime = new Map<number, Bar>();
   let end = endMs;
   while (end >= startMs) {
     // Bybit returns the newest `limit` candles in the window, newest first.
-    const r = await get<{ list: string[][] }>("/v5/market/kline", { category: "linear", symbol, interval, start: startMs, end, limit: 1000 }, f);
+    const r = await get<{ list: string[][] }>("/v5/market/kline", { category: "linear", symbol, interval, start: startMs, end, limit: 1000 }, f, base);
     if (!r.list.length) break;
     for (const [t, o, h, l, c, v] of r.list) {
       byTime.set(Number(t), { t: Number(t), o: Number(o), h: Number(h), l: Number(l), c: Number(c), v: Number(v) });
